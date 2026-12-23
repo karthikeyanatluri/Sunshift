@@ -9,7 +9,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Git clone failed. Check your GitHub sign-in.' 
 
 # Allowlist only code, public assets, deployment configuration and the trained
 # public-data model. No local site JSON, private readings, original CSVs or venv.
-$roots = @('.gitignore','.dockerignore','Dockerfile','render.yaml','README.md',
+$roots = @('.gitignore','.dockerignore','Dockerfile','render.yaml','README.md','index.html',
+  '.github/workflows/pages.yml',
   'build-release.cmd','start-sunshift.cmd','start-sunshift-lan.cmd','restart-sunshift.cmd',
   'backend/app','backend/tests','backend/train.py','backend/profile_training.py',
   'backend/release_check.py','backend/serve.py','backend/requirements.txt',

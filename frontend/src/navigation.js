@@ -9,5 +9,6 @@ export function pageFromLocation(location) {
 }
 export function pageUrl(page) {
   if(!Object.prototype.hasOwnProperty.call(PAGE_PATHS,page))throw new Error('Unknown page');
-  return '/#/'+PAGE_PATHS[page];
+  const base=(typeof import.meta!=='undefined'&&import.meta.env?.BASE_URL)||'/';
+  return base+'#/'+PAGE_PATHS[page];
 }
