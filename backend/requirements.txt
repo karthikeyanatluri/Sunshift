@@ -1,0 +1,9 @@
+fastapi
+pandas
+numpy
+lightgbm
+joblib
+pytest
+uvicorn
+httpx
+PyMuPDF

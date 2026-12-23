@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: sunshift-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: SUNSHIFT_CONTACT_EMAIL
+        sync: false
