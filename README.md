@@ -1,157 +1,623 @@
-# SunShift
+#  SunShift
+### Intelligent Solar Forecasting, Priority Load Balancing & Green-Building Energy Planning
 
-Solar forecasting, priority load balancing and green-building energy planning for a simulated site (originally PS-CLEAN-04). Suitable for exploring educational, residential, commercial, healthcare, industrial, hospitality, public, transport, agricultural and utility facilities. Historic German national profiles are scaled to the user's site; they are not measured sector-specific demand. No physical switching hardware or live equipment control. All operational settings start empty.
+**Stage 3 – Time-Loop MVP Review | 23 December 2026**
 
-Choose an example sector in Setup > Building setup > Records to create optional, labelled structure examples. Examples contain no equipment, measured values or floor areas. A configured site may mix building types; energy calculations cover the entire site. The building filter scopes monitoring only. Existing API fields, settings filenames and dispatch formulas are retained for compatibility.
+**Team Members**
+- Jahnavi Kagitha
+- Atluri Karthikeyan Chowdary
+- Bhavya Bejawada
 
-## Run
+---
 
-Python 3.11+ and Node.js are required. Install backend/requirements.txt and run npm install in frontend. For this machine the .runtime Python environment and the downloaded OPSD data are available. Run the following from the project directory:
+## 1. Project Overview
 
-```powershell
-.runtime\Scripts\python.exe -m backend.train
-.runtime\Scripts\python.exe -m backend.profile_training
-.runtime\Scripts\python.exe -m pytest backend/tests -q
-npm --prefix frontend run build
-.\start-sunshift.cmd
-```
+SunShift is an intelligent renewable-energy and green-building decision-support platform that combines solar power forecasting, uncertainty estimation, priority-based energy planning, battery management simulations and building-level energy monitoring.
 
-For LAN access, use start-sunshift-lan.cmd on a trusted network. The launchers serve the compiled frontend through the current FastAPI backend. Port 8000 is preferred; if occupied, the launcher reserves the next available port through 8010 and opens the actual URL. The port is printed in the launcher window. Do not reuse an old URL when the port changes. GET /api/health identifies the current API.
+The platform helps operators understand expected solar generation, anticipate potential energy shortages and explore how available energy can be allocated across different load priorities.
 
-## Data and model
+SunShift is designed for educational, residential, commercial, healthcare, industrial, hospitality, public, transport, agricultural and utility facilities.
 
-Place OPSD Time series 2020-10-06 time_series_60min_singleindex.csv and Weather data 2020-09-16 weather_data.csv in backend/data. No synthetic production data. German national values are in MW; the campus is scaled using user-entered capacity and the observed pre-2019 maximum. Negative temperature values are valid; invalid negative power and radiation are missing. Missing targets are never filled. Training 2015–2018, evaluation 2019; recorded weather rather than operational weather forecasts. Daylight quantile calibration shifts observations by 24 hours. Train national quantile model before running; the current model is quantiles-national.joblib. Training-only profile suggestions use expanding 2017 and 2018 validation folds. They are not automatically applied.
+It uses historical German national electricity and weather profiles from Open Power System Data (OPSD), scaled to user-configured site capacity. These profiles are not measured sector-specific or campus-specific demand.
 
-## Setup and planning
+**Project Positioning:**
 
-Setup saves a validated JSON file in backend/data/campus_settings.json. No campus defaults. Forecast works without settings, in MW. The planner scales to campus kW, uses planned demand and P50 for day-ahead job proposals, and separates critical, essential and flexible loads. Source allocation is simulated accounting. Physical separation of supply would need separate circuits and switching hardware. Job decisions and replay progress are persisted locally and reset for a changed settings revision. The rules use hourly intervals and Berlin clock times within a 24-hour UTC day. A job whose usual local block does not occur within the selected UTC day is rejected with an explanation.
+> SunShift forecasts solar generation, communicates forecast uncertainty and helps operators explore smarter energy allocation and storage decisions.
 
-The rule-based planner is not an optimal optimizer. It prioritizes critical, then essential, then flexible loads; it preserves seasonal emergency reserve except for critical deficits. The job proposal tests allowed starts using P50 and planned demand, minimizing estimated coal and grid energy for each job. Sequential scheduling is not a globally optimal fuel-minimization algorithm. Accepted jobs may be deferred before they begin if a flexible shortage appears, within the deadline, using only current observations. Rejected jobs retain the usual time. Actual job completion is checked using served energy; a scheduled deadline is not a guarantee of completion.
+---
 
-Sandbox keeps original coal schedule fixed, applies user cloud loss, demand changes and coal/grid failure from the selected start hour, and compares with the unmodified dispatch. Failure persists to the end of the simulated horizon. Reserve and storage advice is illustrative; no cost, accuracy or savings are invented. Historical results are not live forecasts.
-
-
-
-## Problem statement (PS-CLEAN-04)
+## 2. Problem Statement – PS-CLEAN-04
 
 Develop a forecasting system that estimates short-term solar or wind energy generation using historical output and relevant weather observations. The system should quantify forecast uncertainty, compare predicted and actual production, and provide summaries that support energy scheduling and storage decisions. It should handle missing data and changing weather conditions, and offer clear visualisations for operators. The objective is to improve renewable-energy planning and reduce avoidable mismatches between expected generation and electricity demand.
 
-## Optional building intelligence
+---
 
-Building records and user readings are saved locally in backend/data/building_data.json. The forecast is independent of building records; the plan can reprioritize existing linked pumping jobs when eligible safety readings are available. No equipment demand is added twice. For a building equipment setup, register a building, floor/zone and equipment; explicitly enter its demand class and protection flag. Configure limits, stale time and linked flexible job names for pumps or HVAC scheduling. Import CSV with the exact columns timestamp,building,floor,zone,equipment,measure,value,unit. Timestamp must include a timezone. Units: power kW, temperature C, humidity %, occupancy count, daylight lux, tank_level L, co2 ppm, flow L/min. Invalid rows are returned with row numbers and reasons. No missing reading becomes zero.
+## 3. Objectives
 
-Building checks reconcile hourly recorded equipment power against the corresponding campus plan day. A reading is not added to campus demand. Scenario outputs are labelled simulated; equipment-only scenarios do not predict entire-campus impact. Pump and pre-cooling scheduling uses the original job scheduler, and a low-water scenario reclassifies the linked job as essential in the simulated dispatch. No live devices are controlled. For the legal pages, provide team name, contact addresses and effective date in Setup. Public release is blocked until all are provided. Check release readiness with:
+- Forecast short-term solar power generation.
+- Quantify uncertainty using P10, P50 and P90 predictions.
+- Compare predicted and actual historical production.
+- Handle missing weather observations through a history-only forecasting fallback.
+- Support critical, essential and flexible load prioritisation.
+- Simulate battery charging, discharging and backup supply.
+- Explore cloud cover, grid failure and backup supply scenarios.
+- Monitor optional building, floor, zone and equipment records.
+- Provide energy summaries, alerts and downloadable reports.
+- Support future integration with real building energy systems.
 
-```powershell
-.runtime\Scripts\python.exe -m backend.release_check
+---
+
+## 4. Key Features
+
+### 4.1 Solar Forecasting
+
+SunShift uses historical solar generation and weather observations to estimate solar output.
+
+Forecast outputs include:
+
+- **P10:** Lower forecast quantile.
+- **P50:** Median forecast.
+- **P90:** Upper forecast quantile.
+
+The forecasting workflow includes:
+
+- Historical solar generation.
+- Temperature and solar radiation observations.
+- Hourly, daily and weekly lag features.
+- Missing-weather fallback using historical generation.
+- Quantile-based uncertainty estimation.
+- Historical forecast-versus-actual comparisons.
+
+The model is trained using 2015–2018 data and evaluated against held-out 2019 data.
+
+The historical evaluation uses recorded weather observations, not archived operational weather forecasts.
+
+### 4.2 Priority-Based Load Balancing
+
+SunShift separates site demand into three configurable categories:
+
+| Load category | Description |
+|---|---|
+| Critical | Medical facilities, servers, safety and emergency lighting |
+| Essential | Classrooms, laboratories and normal lighting |
+| Flexible | Water pumping, EV charging and pre-cooling |
+
+The load shares are entered by the user and must total 100%.
+
+The planner prioritises critical loads, followed by essential and flexible loads.
+
+Flexible jobs can be proposed for alternative operating times, subject to their configured power, duration, availability window and deadline.
+
+### 4.3 Battery and Backup Simulation
+
+The energy planning module considers:
+
+- Battery capacity.
+- Charging and discharging power limits.
+- Minimum and maximum state of charge.
+- Charging and discharging efficiency.
+- Emergency battery reserve.
+- Backup generation limits.
+- Backup ramp-up and ramp-down constraints.
+- Grid availability and import limits.
+
+The energy accounting model is:
+
+`Solar + Battery Discharge + Coal + Grid Import = Demand + Battery Charge + Export + Losses`
+
+The planner prevents simultaneous battery charging and discharging.
+
+### 4.4 Energy Sandbox
+
+The sandbox allows users to explore hypothetical energy conditions without affecting real equipment.
+
+Supported scenarios include:
+
+- Sudden cloud cover.
+- Solar generation reduction.
+- Increased energy demand.
+- Low battery reserve.
+- Coal supply failure.
+- Grid supply failure.
+
+It compares the original dispatch with the simulated scenario and displays energy shortages, reserve conditions and relevant alerts.
+
+### 4.5 Green-Building Intelligence
+
+The optional building intelligence module supports:
+
+- Building registration.
+- Floor and zone organisation.
+- Equipment records.
+- Temperature monitoring.
+- Humidity monitoring.
+- Occupancy readings.
+- Daylight measurements.
+- Water tank levels.
+- Carbon dioxide readings.
+- Flow measurements.
+- Equipment power monitoring.
+
+Building records can be imported using CSV files.
+
+The platform supports HVAC, water pumping and pre-cooling scenario exploration through existing linked flexible jobs.
+
+Building categories are metadata only. They do not automatically generate equipment, electricity demand, floor areas or measured readings.
+
+### 4.6 Building Drawing Import
+
+The building setup module supports:
+
+- PDF and SVG text-label extraction.
+- PNG, JPG and WebP previews.
+- Optional local OCR using Tesseract.
+- Optional PDF extraction using PyMuPDF.
+- Manual verification of extracted building and zone labels.
+
+Drawings are not retained, and the application does not infer floor areas, equipment ratings or energy consumption from drawings.
+
+### 4.7 Daily Summary and Reporting
+
+SunShift provides historical and simulated energy summaries, including:
+
+- Solar generation.
+- Battery contribution.
+- Backup supply.
+- Grid imports.
+- Demand allocation.
+- Energy shortages.
+- Battery reserve conditions.
+- With-battery and without-battery comparisons.
+- CSV report export.
+
+---
+
+## 5. Technology Stack
+
+| Component | Technology |
+|---|---|
+| Programming language | Python |
+| Data processing | Pandas, NumPy |
+| Forecasting | LightGBM Quantile Regression |
+| Backend | FastAPI |
+| Frontend | React |
+| Frontend build | Node.js and npm |
+| Data validation | Pydantic |
+| Model storage | Joblib |
+| Testing | Pytest |
+| Historical data | Open Power System Data |
+| Weather data | Historical OPSD weather observations |
+| Deployment | Docker and Render |
+
+---
+
+## 6. System Architecture
+
+```text
+                 USER
+                  |
+                  v
+          SUNSHIFT FRONTEND
+              (React)
+                  |
+                  v
+           FASTAPI BACKEND
+                  |
+        +---------+----------+
+        |         |          |
+        v         v          v
+    FORECAST   ENERGY PLAN  BUILDING
+     ENGINE     ENGINE     INTELLIGENCE
+        |         |          |
+        v         v          v
+    LIGHTGBM   DISPATCH    USER READINGS
+     MODEL     SIMULATOR    AND RECORDS
+        |         |          |
+        +---------+----------+
+                  |
+                  v
+          ENERGY ANALYTICS
+                  |
+                  v
+       DASHBOARDS / ALERTS /
+          DAILY REPORTS
 ```
 
-Restart the FastAPI server after backend changes. The local prototype does not require legal metadata to run, and should not be exposed to untrusted networks since it has no authentication.
+---
 
+## 7. Data Sources and Forecasting Methodology
 
-## Audit corrections and simulation modes
+### Historical Data
 
-The scheduler ranks candidate schedules by unserved critical, essential and flexible energy (in that order), then emergency reserve shortfall, backup energy and solar curtailment. This is a forecast-based sequential heuristic, not a globally optimal scheduler or guarantee of actual delivery. No forecast model or training datasets were changed.
+SunShift uses the following OPSD datasets:
 
-Classify existing flexible jobs in Setup before linking a water pump, pre-cooling or EV charging scenario. Existing unclassified jobs still work in the original planner. Historical replay uses UTC dates and explicit UTC start hours in both sandboxes, so daylight-saving changes are not silently resolved. Berlin local job windows remain unchanged; ambiguous usual job times are rejected unless an explicit UTC simulation start is supplied.
+1. Time series 2020-10-06 – `time_series_60min_singleindex.csv`
+2. Weather data 2020-09-16 – `weather_data.csv`
 
-Building monitoring displays latest user readings separately from historical campus replay. Campus-wide equipment simulations require a UTC start, duration and matching power readings or explicit user-supplied hypothetical baseline power. For each selected interval, the dispatch replaces the existing equipment subset by the simulated amount, checks the relevant class budget, and uses the original source-priority and battery accounting rules. Linked jobs use the existing scheduler and measured/scheduled baseline must agree. Occupancy and daylight changes require a user-specified power impact; no unsupported energy savings are inferred. Sensor loss alone changes availability of measurements, not equipment consumption. Approval is revalidated before replay. Emergency pumping is reclassified as essential and its tank projection is unavailable if full requested pump energy is not served. No field value or legal effective date is fabricated.
+These files must be placed inside:
 
+```text
+backend/data/
+```
 
-Buildings may be labelled with an optional campus building type from the catalogue provided by GET /api/building/settings. The category is metadata only and does not assign loads, create equipment, populate values or change dispatch. Older records without a category remain accepted.
+### Model Training
 
-## Building drawing import
-Building setup > Drawing accepts PDF or SVG text labels and PNG/JPG/WebP previews with optional local OCR. PDF extraction uses the optional locally installed PyMuPDF package (current Python or this project's `.venv`), a time-limited subprocess and no third-party service. PyMuPDF is separately licensed; consult its licence before distribution. The 10 MB limit applies to uploads; PDF extraction is limited to 30 pages and 300 short labels. Scanned PDFs and raster images can use a locally installed Tesseract executable (PATH or the Windows Program Files Tesseract-OCR directory). OCR is limited to two scanned PDF pages per request and the existing time and size limits. If the engine is missing or labels cannot be read, use manual entry. Outlined SVG text still requires manual entry. OCR labels are not verified. Drawings are not retained. Choose a building and floor, select or type verified zone labels, review and save. No floor area, equipment rating, occupancy, or electricity usage is inferred.
+| Stage | Description |
+|---|---|
+| Training | 2015–2018 |
+| Evaluation | 2019 |
+| Forecast interval | Hourly |
+| Forecast outputs | P10, P50 and P90 |
+| Model | LightGBM quantile model |
+| Historical fallback | Solar history without weather |
 
+The feature engineering process includes:
 
-## Local prototype hardening
+- 24-hour lag.
+- 48-hour lag.
+- 168-hour lag.
+- Seven-day rolling average.
+- Temperature.
+- Direct solar radiation.
+- Diffuse solar radiation.
+- Hour of day.
+- Day of year.
 
-- Network connections can view records and run unsaved simulations; edit via the server computer's loopback URL. This is not authentication or confidentiality. Do not expose the server publicly.
-- Browser settings saves include a revision token; stale saves receive HTTP 409. Legacy local API clients without a revision remain supported and should supply If-Match to avoid lost updates.
-- The server stores the greatest reported replay hour per UTC date and scheduling decisions in campus_settings_replay.json. A changed site configuration starts a new replay state. Keep one server process; do not run multiple writers. Replay progress is historical simulation state, not a real-time clock.
-- CSV imports are limited to 2 MiB and 10,000 records per request, with 100,000 retained readings. The request body limit is 16 MiB. These are technical resource limits, not assumed equipment data. Export records before clearing them.
-- The ordinary historical simulation reprioritizes a linked flexible pumping job using fresh observed tank levels at each interval if all limits, flow and matching rated power are configured. It never adds a second job. If no eligible job remains or water data is insufficient, no new pumping energy is invented. Safety constraints and future comfort remain unverified in this prototype.
-- Optional OCR requires a separate local Tesseract executable; no cloud calls or automatic geometry inference. Restart the server after updating the code.
-# Date modes
+Training-only profile suggestions use expanding validation folds for 2017 and 2018.
 
-Choose the data mode in the header. Historical 2019 uses the original
-recorded-weather evaluation and dispatch. Future simulation (2020–2099)
-maps the same UTC month/day and hour from 2019 to the selected date
-(February 29 uses February 28); its reference measurements are not actual
-observations for the simulated date. Calendar labels use Berlin local time.
+### Important Data Considerations
 
-Imported data mode requires saved site settings and an eight-day hourly CSV
-in Setup. Download the blank template, fill the previous seven days of
-observed solar kW, target-day planned demand kW, and available target-day
-weather forecasts issued by the start of the target UTC day. Optional
-actual target-day measurements must be completed observations. Missing
-weather invokes the original no-weather model; unknown actuals stay blank.
-Predictions use the existing model, not a model trained on 2026 data.
-Imported quantiles are not locally calibrated. The energy plan and sandbox
-use predicted solar and planned demand, never the target-day actuals.
-Only the Forecast screen can evaluate those actuals.
+- Historical German national measurements are expressed in MW.
+- Campus/site scaling uses user-entered solar capacity and observed pre-2019 maximum.
+- Negative temperature readings are valid.
+- Invalid negative power and radiation observations are treated as missing.
+- Missing target values are never filled.
+- Future simulation reuses the corresponding 2019 reference date; it is not actual future production.
+- Historical accuracy results do not establish performance on Indian site measurements.
 
-Inputs are stored locally in `backend/data/current_days.json`. Setup can
-export, replace or delete each date. Network viewers remain read-only.
-Replay decisions are isolated by mode and imported input revision.
-Building monitoring continues independently; historical readback
-reconciliation remains historical-only. Imported mode can recommend linked jobs
-using pre-day safety readings; future simulations do not mix actual building
-readings with historical reference demand. New-mode building sandbox calculations are simulations.
+---
 
-## MVP judge demonstration
+## 8. Application Modes
 
-1. Open the guided tour, then Forecast in historical mode. Explain the 2015-2018
-   training period and held-out 2019 evaluation. Show the paired benchmark:
-   weather and solar history, history only, and yesterday's output, all on
-   exactly the same valid daylight hours. The evaluation uses recorded weather,
-   not archived operational weather forecasts.
-2. Select a configured site and a 2026 future-simulation date. Explain that
-   this remaps the same 2019 UTC reference day; it does not create 2026 observations.
-3. In Energy plan, show the critical/essential/flexible allocation and the
-   job and reserve constraints. Demonstrate a user-configured flexible job if
-   one exists. Do not invent equipment or claim that scheduling is optimal.
-4. In Sandbox, run a cloud or supply-failure scenario, compare original and
-   simulated outcomes, and point out unserved energy and reserve alerts.
-5. In Daily summary, show the with/without-battery impact comparison. Include
-   both improvements and deteriorations; confirm demand is comparable and
-   remember that start/end battery state and job timing can differ. Export CSV.
-6. Show Buildings and Setup's imported-data template. If real site readings
-   are unavailable, say so; do not present example layouts as measured data.
+SunShift supports three operating modes.
 
-The MVP demonstrates an offline, decision-support workflow, not a certified
-control system. A site pilot would require consented measured generation and
-load, a timestamped day-ahead weather provider or archived forecasts, local
-timezone/site calibration, independent validation against observed outcomes,
-and operator review of data quality and safety limits. Cost and carbon savings
-require independently sourced tariffs and emissions factors plus a comparable
-energy accounting horizon; the MVP does not estimate them. Site access
-controls and a legal effective date are prerequisites for wider deployment.
+### Historical 2019
 
-## Public read-only demonstration
+Uses the original recorded-weather evaluation and historical energy dispatch.
 
-The root `Dockerfile` builds React and serves the production assets and FastAPI
-on one origin. `render.yaml` declares a free Docker web service on Render.
-Import the GitHub repository as a Render Blueprint, choose the free plan, and
-set `SUNSHIFT_CONTACT_EMAIL` to the approved team contact addresses in Render.
-The approved legal effective date is 2026-12-23. The container refuses to start
-without valid legal metadata or if its initial files would overwrite other data.
+### Future Simulation
 
-The demo uses the explicitly illustrative assumptions in `deployment/demo_site.json`,
-not private site settings or real building equipment readings. It includes the
-existing trained national model and fetches only the required columns of the
-original OPSD releases at image build time. Historical replay and hypothetical
-future simulations are available; imported current readings require the local
-version. Server-side access guards block shared data changes and uploads, while
-allowing non-persistent scenario calculations. No real equipment is controlled.
+Supports simulated dates from 2020 to 2099 by mapping the same UTC month, day and hour from the 2019 reference dataset.
 
-To publish the source from the original Windows project, run
-`powershell -NoProfile -File .\publish-source.ps1` after authenticating to GitHub.
-The script clones the existing repository, stages an explicit source allowlist,
-and asks for confirmation before pushing. Local settings, raw datasets, private
-readings and virtual environments are not copied.
+February 29 uses February 28 as its reference.
 
-Render free hosting may sleep when idle and has limited memory and CPU. Container
-build, health checks, cold starts and forecast performance must be verified on
-the deployed service; the Docker configuration does not by itself prove readiness.
+### Imported Data
 
+Allows users to provide an eight-day hourly CSV containing:
+
+- Previous seven days of observed solar generation.
+- Target-day planned demand.
+- Available target-day weather forecasts issued by the beginning of the target UTC day.
+- Optional completed target-day actual measurements.
+
+The existing trained model is used. Imported actual measurements are reserved for forecast evaluation and are not used by the energy planner.
+
+---
+
+## 9. Installation and Setup
+
+### Prerequisites
+
+- Python 3.11 or later.
+- Node.js.
+- npm.
+- Windows PowerShell or a compatible terminal.
+
+### Step 1: Install Backend Dependencies
+
+From the project root:
+
+```powershell
+.runtime\Scripts\python.exe -m pip install -r backend/requirements.txt
+```
+
+### Step 2: Install Frontend Dependencies
+
+```powershell
+npm --prefix frontend install
+```
+
+### Step 3: Add Historical Datasets
+
+Place the following files inside `backend/data/`:
+
+```text
+time_series_60min_singleindex.csv
+weather_data.csv
+```
+
+### Step 4: Train the Forecasting Model
+
+```powershell
+.runtime\Scripts\python.exe -m backend.train
+```
+
+### Step 5: Generate Training Profiles
+
+```powershell
+.runtime\Scripts\python.exe -m backend.profile_training
+```
+
+### Step 6: Run Backend Tests
+
+```powershell
+.runtime\Scripts\python.exe -m pytest backend/tests -q
+```
+
+### Step 7: Build Frontend
+
+```powershell
+npm --prefix frontend run build
+```
+
+### Step 8: Launch SunShift
+
+```powershell
+.\start-sunshift.cmd
+```
+
+The launcher prefers port 8000 and searches for another available port up to 8010 if necessary.
+
+Use the actual URL printed by the launcher.
+
+### LAN Access
+
+For trusted local networks:
+
+```powershell
+.\start-sunshift-lan.cmd
+```
+
+LAN access is not authenticated access. Do not expose the application to untrusted networks.
+
+---
+
+## 10. Configuration and User Settings
+
+SunShift does not silently populate campus or equipment settings.
+
+Users configure their site through the Setup section.
+
+Settings include:
+
+- Solar capacity.
+- Peak demand.
+- Critical, essential and flexible load shares.
+- Flexible job schedules.
+- Battery capacity and power limits.
+- Battery efficiency.
+- Emergency battery reserves.
+- Coal backup constraints.
+- Grid availability and import limits.
+- Alert thresholds.
+- Sandbox conditions.
+
+Settings are validated and stored locally in:
+
+```text
+backend/data/campus_settings.json
+```
+
+The planner does not run until all required settings have been provided.
+
+The application distinguishes values as:
+
+- From dataset.
+- Entered by user.
+- Calculated.
+- Simulated.
+
+---
+
+## 11. Building Data Import
+
+Building readings can be imported using a CSV file with the exact columns:
+
+```csv
+timestamp,building,floor,zone,equipment,measure,value,unit
+```
+
+Supported measurement units include:
+
+| Measurement | Unit |
+|---|---|
+| Power | kW |
+| Temperature | C |
+| Humidity | % |
+| Occupancy | count |
+| Daylight | lux |
+| Tank level | L |
+| CO2 | ppm |
+| Flow | L/min |
+
+Timestamps must include a timezone.
+
+Invalid rows are returned with row numbers and explanations.
+
+Missing readings are not converted to zero.
+
+Building equipment readings are reconciled against campus plans and are not automatically added a second time to site demand.
+
+---
+
+## 12. API Endpoints
+
+The platform includes configuration and monitoring APIs.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | Application health |
+| `GET /api/settings` | Retrieve site settings |
+| `PUT /api/settings` | Update site settings |
+| `GET /api/data-profile` | Retrieve training data profile |
+| `GET /api/building/settings` | Retrieve building configuration and category catalogue |
+
+Additional forecasting, energy planning, building and simulation endpoints are implemented in the backend.
+
+---
+
+## 13. MVP Demonstration Workflow
+
+The recommended Stage 3 demonstration sequence is:
+
+1. Open the guided tour and introduce SunShift.
+2. Navigate to historical solar forecasting.
+3. Explain the 2015–2018 training period and 2019 evaluation period.
+4. Demonstrate P10, P50 and P90 predictions.
+5. Show the three forecasting benchmarks.
+6. Open a configured site in future simulation mode.
+7. Demonstrate critical, essential and flexible load allocation.
+8. Show battery and backup constraints.
+9. Run a cloud or supply-failure sandbox scenario.
+10. Explain unserved energy and reserve alerts.
+11. Open building monitoring and explain available records.
+12. Demonstrate the daily summary and CSV export.
+
+All simulated outcomes must be clearly identified as simulations.
+
+---
+
+## 14. Testing and Validation
+
+The project includes backend tests and frontend production-build validation.
+
+Recommended validation areas:
+
+- Forecasting model availability.
+- Missing weather handling.
+- Missing target handling.
+- User settings validation.
+- Load share validation.
+- Battery energy accounting.
+- No simultaneous battery charging and discharging.
+- Priority load protection.
+- Flexible job deadlines.
+- Grid and coal failure scenarios.
+- Building reading validation.
+- CSV import limits.
+- API health.
+- Frontend production build.
+- Deployment health checks.
+
+Test results should be verified against the current application before being reported as successful.
+
+---
+
+## 15. Limitations and Scope
+
+SunShift is an educational and operational-planning prototype.
+
+The following limitations are important:
+
+1. Historical national German data does not represent measured Indian campus or sector-specific demand.
+2. Historical recorded weather is not equivalent to an operational day-ahead weather forecast.
+3. Future simulations reuse historical reference measurements.
+4. The energy scheduler is a rule-based sequential heuristic, not a globally optimal energy optimizer.
+5. Scheduled flexible jobs are not guaranteed to complete.
+6. Building monitoring depends on user-provided records.
+7. Building scenarios do not automatically infer equipment demand or energy savings.
+8. No physical switching hardware is integrated.
+9. No real equipment is controlled.
+10. Cost and carbon savings are not calculated or claimed without independently sourced tariffs and emissions factors.
+
+**Energy allocation is simulated accounting. Physical separation of supply would require appropriate electrical circuits, switching hardware and qualified engineering validation.**
+
+---
+
+## 16. Deployment
+
+The project includes Docker-based deployment configuration.
+
+Files include:
+
+```text
+Dockerfile
+render.yaml
+deployment/demo_site.json
+publish-source.ps1
+```
+
+The public demonstration is read-only for persistent data changes and uses explicitly illustrative deployment assumptions.
+
+It does not expose private site settings or real building readings.
+
+The deployment requires approved legal metadata and a valid contact email configuration.
+
+The public demo must be tested for:
+
+- Container build success.
+- Application startup.
+- Health checks.
+- Cold-start behaviour.
+- Forecast performance.
+- Memory and CPU usage.
+- Read-only access restrictions.
+
+A Docker configuration alone does not establish deployment readiness.
+
+---
+
+## 17. Future Enhancements
+
+Potential future development includes:
+
+- Real-time solar inverter integration.
+- Smart meter connectivity.
+- ESP32-based sensor integration.
+- Live weather forecast API integration.
+- Indian site-specific model training and validation.
+- More advanced mathematical optimization.
+- HVAC and lighting optimization.
+- Water and pump monitoring.
+- EV charging coordination.
+- Building-level energy benchmarking.
+- Role-based access control.
+- Multi-site energy management.
+- Independently validated cost and carbon reporting.
+
+These are planned enhancements, not claims of currently implemented functionality.
+
+---
+
+## 18. Project Vision
+
+SunShift aims to make renewable-energy planning more understandable and actionable by bringing forecasting, energy allocation and green-building intelligence together.
+
+The long-term vision is to support more informed energy decisions across campuses, buildings and facilities while maintaining transparency about data quality, forecast uncertainty and operational limitations.
+
+---
+
+## 19. Team
+
+**SunShift – Project Team**
+
+- Jahnavi Kagitha
+- Atluri Karthikeyan Chowdary
+- Bhavya Bejawada
+
+**Project:** SunShift  
+**Problem Statement:** PS-CLEAN-04  
+**Review:** Stage 3 – Time-Loop MVP Review  
+**Date:** 23 December 2026
+
+---
+
+## 20. Acknowledgement
+
+We acknowledge Open Power System Data (OPSD) as the source of historical electricity and weather datasets used in this prototype.
+
+The project is developed as a decision-support and simulation platform for exploring renewable-energy forecasting, priority-based energy planning and green-building intelligence.
+
+---
+
+**SunShift – Forecast Smarter. Plan Better. Build Greener.** ☀️
